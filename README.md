@@ -14,13 +14,3 @@ Diese Variante verwendet ein **selbsttrainiertes Keras-Modell**, das mit eigenen
 
 > Die Platzliste enthält Demodaten und ist nicht mit einer Live-Datenbank oder Standort-API verbunden.
 
-## Dateien im Repository
-
-Lege die Modell- und Projektdateien direkt ins Hauptverzeichnis:
-
-```text
-.
-├── app.py
-├── keras\_model.h5
-├── labels.txt
-└── requirements.txt
