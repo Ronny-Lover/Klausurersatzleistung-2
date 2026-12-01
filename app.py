@@ -12,14 +12,12 @@ st.set_page_config(
     layout="wide",
 )
 
-# Alle Dateien liegen direkt neben app.py im Hauptverzeichnis.
 BASE_DIR = Path(__file__).parent
 MODEL_PATH = BASE_DIR / "keras_model.h5"
 LABELS_PATH = BASE_DIR / "labels.txt"
-IMAGE_SIZE = 224  # Muss zur Eingabegröße deines Modells passen.
+IMAGE_SIZE = 224
 
 
-# Beispielplätze: später durch echte Daten aus einer Datenbank/API ersetzen.
 PLACES = [
     {
         "name": "Bolzplatz am Gleisdreieck",
@@ -27,7 +25,7 @@ PLACES = [
         "surface": "Kunstrasen",
         "facilities": "Beleuchtung",
         "players": 8,
-        "distance": 0.7,
+        "distance": 0.35,
         "updated": "vor 12 Min.",
         "note": "Gut, wenn du Mitspieler suchst",
         "image": (
@@ -41,8 +39,8 @@ PLACES = [
         "surface": "Asphalt",
         "facilities": "Tore",
         "players": 4,
-        "distance": 1.2,
-        "updated": "vor 25 Min.",
+        "distance": 0.60,
+        "updated": "vor 12 Min.",
         "note": "Mittlere Auslastung",
         "image": (
             "https://images.unsplash.com/photo-1459865264687-595d652de67e"
@@ -51,12 +49,12 @@ PLACES = [
     },
     {
         "name": "Sportplatz im Viktoriapark",
-        "area": "Friedrichshain",
+        "area": "Kreuzberg",
         "surface": "Rasen",
         "facilities": "Beleuchtung, Tore",
         "players": 1,
-        "distance": 2.1,
-        "updated": "vor 8 Min.",
+        "distance": 0.90,
+        "updated": "vor 12 Min.",
         "note": "Viel freie Fläche",
         "image": (
             "https://images.unsplash.com/photo-1518604666860-9ed391f76460"
@@ -66,8 +64,136 @@ PLACES = [
 ]
 
 
+st.markdown(
+    """
+    <style>
+    .stApp {
+        background: #f6f7f8;
+        color: #172033;
+    }
+
+    .block-container {
+        max-width: 1500px;
+        padding-top: 1.5rem;
+        padding-bottom: 2rem;
+    }
+
+    h1, h2, h3 {
+        color: #111827;
+    }
+
+    div[data-testid="stVerticalBlockBorderWrapper"] {
+        background: white;
+        border: 1px solid #e6e8eb;
+        border-radius: 16px;
+        box-shadow: 0 3px 12px rgba(17, 24, 39, 0.06);
+    }
+
+    div[data-testid="stImage"] img {
+        border-radius: 12px;
+        object-fit: cover;
+    }
+
+    .brand {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        font-weight: 800;
+        font-size: 2rem;
+        color: #111827;
+    }
+
+    .brand-icon {
+        background: #13845f;
+        color: white;
+        border-radius: 8px;
+        padding: 6px 10px;
+        line-height: 1;
+    }
+
+    .subtitle {
+        color: #4b5563;
+        font-size: 1.05rem;
+        margin-top: 8px;
+        margin-bottom: 18px;
+    }
+
+    .map-card-title {
+        font-weight: 700;
+        font-size: 1.2rem;
+        margin-bottom: 10px;
+    }
+
+    .map-legend {
+        display: flex;
+        justify-content: space-between;
+        padding: 5px 0;
+        color: #303846;
+    }
+
+    .legend-dot {
+        display: inline-block;
+        width: 13px;
+        height: 13px;
+        border-radius: 50%;
+        margin-right: 8px;
+    }
+
+    .map-note {
+        color: #667085;
+        font-size: 0.9rem;
+        line-height: 1.4;
+        margin-top: 16px;
+    }
+
+    .occupancy {
+        display: inline-block;
+        border: 1px solid;
+        border-radius: 20px;
+        padding: 5px 12px;
+        font-weight: 700;
+        white-space: nowrap;
+    }
+
+    .bars {
+        display: flex;
+        gap: 5px;
+        margin: 14px 0;
+    }
+
+    .bar {
+        height: 14px;
+        flex: 1;
+        border-radius: 6px;
+        background: #e7e9ec;
+    }
+
+    .place-note {
+        font-weight: 600;
+        margin: 6px 0 16px;
+    }
+
+    .meta {
+        color: #4b5563;
+        font-size: 0.95rem;
+    }
+    </style>
+    """,
+    unsafe_allow_html=True,
+)
+
+
+@st.cache_resource
+def load_model():
+    if not MODEL_PATH.exists():
+        raise FileNotFoundError(
+            f"Modell nicht gefunden: {MODEL_PATH}. "
+            "Lege keras_model.h5 neben app.py ab."
+        )
+    return tf.keras.models.load_model(MODEL_PATH, compile=False)
+
+
 def load_labels():
-    """Lädt die Klassen aus labels.txt, eine Klasse pro Zeile."""
     if not LABELS_PATH.exists():
         return ["Leer", "Wenig", "Mittel", "Voll"]
 
@@ -77,25 +203,7 @@ def load_labels():
     return labels or ["Leer", "Wenig", "Mittel", "Voll"]
 
 
-@st.cache_resource
-def load_model():
-    """Lädt das Keras-Modell aus dem Hauptverzeichnis."""
-    if not MODEL_PATH.exists():
-        raise FileNotFoundError(
-            f"Modell nicht gefunden: {MODEL_PATH}. "
-            "Lege keras_model.h5 neben app.py ab."
-        )
-
-    return tf.keras.models.load_model(MODEL_PATH, compile=False)
-
-
 def predict_occupancy(image, model, labels):
-    """
-    Klassifiziert ein Foto.
-
-    Größe und Normalisierung müssen zur Vorverarbeitung passen,
-    die beim Training des Modells verwendet wurde.
-    """
     image = image.convert("RGB").resize((IMAGE_SIZE, IMAGE_SIZE))
     image_array = np.asarray(image, dtype=np.float32) / 255.0
     image_array = np.expand_dims(image_array, axis=0)
@@ -111,32 +219,38 @@ def predict_occupancy(image, model, labels):
         )
 
     class_index = int(np.argmax(prediction))
-    confidence = float(prediction[class_index])
-
-    return labels[class_index], confidence
+    return labels[class_index], float(prediction[class_index])
 
 
-def occupancy_from_demo_players(players):
-    """Demo-Einteilung für die Beispielkarten."""
-    if players <= 1:
+def occupancy_from_players(players):
+    if players <= 2:
         return "Leer"
     if players <= 3:
         return "Wenig"
-    if players <= 5:
+    if players <= 6:
         return "Mittel"
     return "Voll"
 
 
-def occupancy_color(label):
+def occupancy_style(label):
     return {
-        "Leer": "#17803d",
-        "Wenig": "#70a943",
-        "Mittel": "#d18b00",
-        "Voll": "#c83d3d",
-    }.get(label, "#667085")
+        "Leer": ("#188347", "#dff3e7"),
+        "Wenig": ("#70a943", "#eef6e8"),
+        "Mittel": ("#d18b00", "#fff5d9"),
+        "Voll": ("#c83d3d", "#fde8e8"),
+    }.get(label, ("#667085", "#f0f1f2"))
 
 
-# Modell beim Start laden.
+def occupancy_bars(players):
+    filled = min(max(players, 1), 9)
+    color, _ = occupancy_style(occupancy_from_players(players))
+    bars = "".join(
+        f"<span class='bar' style='background:{color if i < filled else '#e7e9ec'}'></span>"
+        for i in range(9)
+    )
+    return f"<div class='bars'>{bars}</div>"
+
+
 try:
     model = load_model()
     model_error = None
@@ -146,22 +260,39 @@ except Exception as exc:
 
 
 # Kopfbereich
+header_left, header_location, header_upload = st.columns([5, 2, 1.5])
+
+with header_left:
+    st.markdown(
+        """
+        <div class="brand">
+          <span class="brand-icon">⚽</span>
+          <span>Bolzplatzradar</span>
+        </div>
+        """,
+        unsafe_allow_html=True,
+    )
+
+with header_location:
+    selected_area = st.selectbox(
+        "Standort",
+        ["Berlin, Kreuzberg", "Berlin, Friedrichshain"],
+        label_visibility="collapsed",
+    )
+
+with header_upload:
+    uploaded_photo = st.file_uploader(
+        "＋ Foto hochladen",
+        type=["jpg", "jpeg", "png"],
+        label_visibility="collapsed",
+        key="place_photo",
+    )
+
 st.markdown(
-    """
-    <div style="display:flex;align-items:center;gap:12px">
-      <span style="font-size:2.4rem">⚽</span>
-      <div>
-        <h1 style="margin:0">Bolzplatzradar</h1>
-        <span style="color:#667085">
-          Finde den passenden Bolzplatz – voll für Mitspieler oder frei für Platz.
-        </span>
-      </div>
-    </div>
-    """,
+    '<div class="subtitle">Finde den passenden Bolzplatz – voll für Mitspieler oder frei für Platz.</div>',
     unsafe_allow_html=True,
 )
 
-st.write("")
 
 if model is None:
     st.warning(
@@ -172,85 +303,65 @@ if model is None:
         st.code(model_error or "Unbekannter Fehler")
 
 
-# Suche und Filter
-with st.sidebar:
-    st.subheader("📍 Platz suchen")
-    search = st.text_input("Ort oder Platzname", placeholder="z. B. Kreuzberg")
+if uploaded_photo is not None:
+    try:
+        photo = Image.open(uploaded_photo).convert("RGB")
+        st.image(photo, caption="Ausgewähltes Foto", width=350)
 
-    st.subheader("Filter")
+        if model is not None and st.button("Auslastung schätzen"):
+            prediction_label, confidence = predict_occupancy(
+                photo,
+                model,
+                load_labels(),
+            )
+            st.success(
+                f"Geschätzte Auslastung: {prediction_label} "
+                f"(Modell-Konfidenz: {confidence:.0%})"
+            )
+    except Exception as exc:
+        st.error(f"Das Foto konnte nicht ausgewertet werden: {exc}")
+
+
+# Filterleiste
+filter_cols = st.columns([1, 1, 1, 1.4, 1, 1])
+
+with filter_cols[0]:
     fullness_filter = st.selectbox(
-        "Auslastung",
+        "Fülle",
         ["Alle", "Leer", "Wenig", "Mittel", "Voll"],
     )
 
-    surfaces = ["Alle"] + sorted({place["surface"] for place in PLACES})
-    surface_filter = st.selectbox("Untergrund", surfaces)
-
-
-# Foto-Upload und Vorhersage
-with st.expander("📷 Foto eines Bolzplatzes hochladen"):
-    st.caption(
-        "Das Foto wird mit dem im Projekt hinterlegten Modell ausgewertet. "
-        "Es wird durch diesen Demo-Code nicht dauerhaft gespeichert."
+with filter_cols[1]:
+    surface_filter = st.selectbox(
+        "Untergrund",
+        ["Alle"] + sorted({place["surface"] for place in PLACES}),
     )
 
-    uploaded_photo = st.file_uploader(
-        "Platzfoto auswählen",
-        type=["jpg", "jpeg", "png"],
-        key="place_photo",
+with filter_cols[2]:
+    facility_filter = st.selectbox(
+        "Ausstattung",
+        ["Alle", "Beleuchtung", "Tore"],
     )
 
-    if uploaded_photo is not None:
-        try:
-            photo = Image.open(uploaded_photo).convert("RGB")
-            st.image(
-                photo,
-                caption="Ausgewähltes Platzfoto",
-                use_container_width=True,
-            )
+with filter_cols[3]:
+    sort_option = st.selectbox(
+        "Sortieren",
+        ["Empfehlung", "Am wenigsten besucht", "Am meisten besucht", "Entfernung"],
+    )
 
-            if model is not None:
-                if st.button("Auslastung schätzen"):
-                    labels = load_labels()
+with filter_cols[4]:
+    view_mode = st.radio(
+        "Ansicht",
+        ["Karte", "Liste"],
+        horizontal=True,
+        label_visibility="collapsed",
+    )
 
-                    try:
-                        prediction_label, confidence = predict_occupancy(
-                            photo,
-                            model,
-                            labels,
-                        )
-                        st.success(
-                            f"Geschätzte Auslastung: **{prediction_label}** "
-                            f"(Modell-Konfidenz: {confidence:.0%})"
-                        )
-                    except Exception as exc:
-                        st.error(f"Die Vorhersage ist fehlgeschlagen: {exc}")
-            else:
-                st.info(
-                    "Die Schätzung ist nicht verfügbar, solange das Modell fehlt."
-                )
-
-        except Exception as exc:
-            st.error(f"Das Foto konnte nicht geöffnet werden: {exc}")
-
-
-# Platzliste
-st.subheader("Bolzplätze in deiner Nähe")
-
-sort_option = st.selectbox(
-    "Sortieren nach",
-    [
-        "Empfohlen",
-        "Am wenigsten besucht",
-        "Am meisten besucht",
-        "Entfernung",
-    ],
-)
 
 filtered_places = []
 
 for place in PLACES:
-    level = occupancy_from_demo_players(place["players"])
+    level = occupancy_from_players(place["players"])
 
     if fullness_filter != "Alle" and level != fullness_filter:
         continue
@@ -258,12 +369,10 @@ for place in PLACES:
     if surface_filter != "Alle" and place["surface"] != surface_filter:
         continue
 
-    query = search.strip().lower()
-    if (
-        query
-        and query not in place["name"].lower()
-        and query not in place["area"].lower()
-    ):
+    if facility_filter != "Alle" and facility_filter not in place["facilities"]:
+        continue
+
+    if selected_area.endswith("Friedrichshain") and place["area"] != "Friedrichshain":
         continue
 
     filtered_places.append(place)
@@ -277,39 +386,135 @@ elif sort_option == "Entfernung":
     filtered_places.sort(key=lambda place: place["distance"])
 
 
-if not filtered_places:
-    st.info("Keine Plätze gefunden. Ändere deine Suche oder Filter.")
-else:
-    for index, place in enumerate(filtered_places):
-        level = occupancy_from_demo_players(place["players"])
-        color = occupancy_color(level)
+# Hauptbereich: Legende/Kartenskizze links, Platzkarten rechts
+map_col, places_col = st.columns([1, 3.4], gap="medium")
 
-        with st.container(border=True):
-            image_col, info_col = st.columns([1, 2])
+with map_col:
+    with st.container(border=True):
+        st.markdown('<div class="map-card-title">Karte</div>', unsafe_allow_html=True)
 
-            with image_col:
-                st.image(place["image"], use_container_width=True)
+        st.markdown(
+            """
+            <svg viewBox="0 0 320 300" width="100%" role="img"
+                 aria-label="Schematische Karte von Kreuzberg">
+              <rect width="320" height="300" fill="#eef1ed"/>
+              <path d="M-10 70 C70 30 120 110 190 65 S290 40 340 80"
+                    fill="none" stroke="#d4d9d4" stroke-width="18"/>
+              <path d="M-20 180 C60 130 120 220 200 165 S290 160 340 200"
+                    fill="none" stroke="#d4d9d4" stroke-width="14"/>
+              <path d="M70 0 C110 65 80 125 120 180 S150 245 150 320"
+                    fill="none" stroke="#ffffff" stroke-width="9"/>
+              <path d="M250 0 C210 60 260 110 220 160 S210 240 250 310"
+                    fill="none" stroke="#ffffff" stroke-width="8"/>
+              <text x="115" y="145" font-size="19" fill="#68736d"
+                    font-family="Arial">KREUZBERG</text>
+              <text x="90" y="270" font-size="13" fill="#68736d"
+                    font-family="Arial">Tempelhofer Feld</text>
+              <circle cx="75" cy="100" r="12" fill="#cf3e44"/>
+              <circle cx="220" cy="180" r="12" fill="#e3a51d"/>
+              <circle cx="120" cy="220" r="12" fill="#33985d"/>
+            </svg>
+            """,
+            unsafe_allow_html=True,
+        )
 
-            with info_col:
-                st.markdown(f"### {place['name']}")
-                st.caption(
-                    f"📍 {place['area']} · {place['distance']} km entfernt"
-                    f" · {place['surface']} · {place['facilities']}"
-                )
+        st.markdown("### Fülle (Demo)")
+        st.markdown(
+            """
+            <div class="map-legend">
+              <span><i class="legend-dot" style="background:#cf3e44"></i>Voll</span>
+              <span>7–10 Spieler</span>
+            </div>
+            <div class="map-legend">
+              <span><i class="legend-dot" style="background:#e3a51d"></i>Mittel</span>
+              <span>3–6 Spieler</span>
+            </div>
+            <div class="map-legend">
+              <span><i class="legend-dot" style="background:#33985d"></i>Leer</span>
+              <span>0–2 Spieler</span>
+            </div>
+            <div class="map-note">
+              Die Auslastung und die Kartenmarkierungen sind in dieser Demo
+              Beispieldaten und keine Live-Community-Meldungen.
+            </div>
+            """,
+            unsafe_allow_html=True,
+        )
 
-                st.markdown(
-                    f"<span style='background:{color};color:white;"
-                    f"padding:5px 10px;border-radius:14px;font-weight:600'>"
-                    f"{level} · {place['players']} Spieler</span>",
-                    unsafe_allow_html=True,
-                )
 
-                st.write(f"**{place['note']}**")
-                st.caption(
-                    f"Zuletzt aktualisiert {place['updated']} · Demodaten"
-                )
-                st.progress(
-                    min(place["players"] / 10, 1.0),
-                    text="Beispiel-Auslastung",
-                )
-                st.button("Details", key=f"details_{index}")
+with places_col:
+    if not filtered_places:
+        st.info("Keine Plätze gefunden. Ändere deine Filter.")
+    else:
+        for index, place in enumerate(filtered_places):
+            level = occupancy_from_players(place["players"])
+            color, background = occupancy_style(level)
+
+            if view_mode == "Liste":
+                with st.container(border=True):
+                    st.markdown(f"### {place['name']}")
+                    st.write(
+                        f"{place['area']} · {place['surface']} · "
+                        f"{place['facilities']}"
+                    )
+                    st.write(
+                        f"{level} · {place['players']} Spieler · "
+                        f"{place['distance'] * 1000:.0f} m entfernt"
+                    )
+                    with st.expander("Details"):
+                        st.write(f"Auslastung: {level}")
+                        st.write(f"Untergrund: {place['surface']}")
+                        st.write(f"Ausstattung: {place['facilities']}")
+                        st.write(f"Zuletzt aktualisiert {place['updated']}")
+                continue
+
+            with st.container(border=True):
+                image_col, info_col = st.columns([1.05, 2])
+
+                with image_col:
+                    st.image(place["image"], use_container_width=True)
+                    st.caption("📷 Community-Foto")
+
+                with info_col:
+                    title_col, badge_col = st.columns([3, 1.4])
+
+                    with title_col:
+                        st.markdown(f"### {place['name']}")
+                        st.markdown(f"📍 {place['area']}")
+
+                    with badge_col:
+                        st.markdown(
+                            f"<div style='text-align:right'>"
+                            f"<span class='occupancy' "
+                            f"style='color:{color};background:{background};"
+                            f"border-color:{color}'>"
+                            f"👥 {level} · {place['players']} Spieler"
+                            f"</span></div>",
+                            unsafe_allow_html=True,
+                        )
+
+                    st.markdown(occupancy_bars(place["players"]), unsafe_allow_html=True)
+                    st.markdown(
+                        f"<div class='place-note' style='color:{color}'>"
+                        f"● {place['note']}</div>",
+                        unsafe_allow_html=True,
+                    )
+
+                    meta_col1, meta_col2 = st.columns([1, 2])
+                    with meta_col1:
+                        st.markdown(
+                            f"<span class='meta'>🚶 "
+                            f"{place['distance'] * 1000:.0f} m entfernt</span>",
+                            unsafe_allow_html=True,
+                        )
+                    with meta_col2:
+                        st.markdown(
+                            f"<span class='meta'>🕒 Zuletzt aktualisiert "
+                            f"{place['updated']} · Demodaten</span>",
+                            unsafe_allow_html=True,
+                        )
+
+                    with st.expander("Details"):
+                        st.write(f"Untergrund: {place['surface']}")
+                        st.write(f"Ausstattung: {place['facilities']}")
+                        st.write(f"Auslastung: {level}")
